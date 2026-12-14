@@ -35,12 +35,15 @@ jobs:
           mkdir -p outputs/recalculated
           libreoffice --headless --convert-to xlsx --outdir outputs/recalculated Hotel_Integrated_Model.xlsx
           test -s outputs/recalculated/Hotel_Integrated_Model.xlsx
-      - name: Upload audit report and recalculated workbook
+      - name: Run independent scenario and financial reconciliations
+        run: python src/validate_financial_model.py
+      - name: Upload audit reports and recalculated workbook
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hotel-model-audit
           path: |
             outputs/workbook_audit.json
+            outputs/model_validation.json
             outputs/recalculated/Hotel_Integrated_Model.xlsx
           if-no-files-found: warn
