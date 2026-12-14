@@ -71,10 +71,63 @@ def main() -> None:
         "No circularity: TLA/TLB interest uses average balances; RCF interest uses opening balance "
         "because the RCF is a cash-balancing facility."
     )
-    cover["A9"] = "Release boundary"
-    cover["B9"] = (
-        "Illustrative template only. Replace all synthetic assumptions with approved actual data, "
-        "lender terms and tax advice before transaction or board use."
+    # Evidence gate: calculations can pass while source data and professional approvals remain open.
+    if "Readiness" in wb.sheetnames:
+        del wb["Readiness"]
+    readiness = wb.create_sheet("Readiness")
+    readiness["A1"] = "Decision-use readiness gate"
+    readiness["A2"] = "Complete the evidence register before using outputs for investment, lending, acquisition or board decisions."
+    readiness["A3"] = "Release gate"
+    readiness["B3"] = '=IF(COUNTIF(E6:E15,"<>Verified")=0,"READY FOR MANAGEMENT REVIEW","NOT READY - EVIDENCE REQUIRED")'
+    readiness["A5"] = "Required evidence"
+    readiness["B5"] = "Evidence source / file"
+    readiness["C5"] = "As-of date"
+    readiness["D5"] = "Owner"
+    readiness["E5"] = "Status"
+    readiness["F5"] = "Reviewer notes"
+    requirements = [
+        "Audited opening trial balance and opening balance sheet tie-out",
+        "Property room inventory, out-of-order rooms and opening dates",
+        "At least 24-36 months of occupancy, ADR, RevPAR and seasonality by property",
+        "Revenue mix, F&B spend, other income and channel commissions by property",
+        "Payroll roster, staffing ratios, vendor contracts and operating cost history",
+        "Approved maintenance and development capex plan with timing and contingency",
+        "Executed debt agreements: balances, rates, fees, amortisation, covenants and draw dates",
+        "Tax structure, tax rate, loss carryforwards, depreciation and indirect-tax treatment",
+        "Working-capital ageing, supplier terms, guest deposits and restricted cash",
+        "Market-supported WACC, comparable transactions, exit multiples and terminal growth"
+    ]
+    from openpyxl.worksheet.datavalidation import DataValidation
+    status_validation = DataValidation(type="list", formula1='"Open,In progress,Verified"', allow_blank=False)
+    readiness.add_data_validation(status_validation)
+    for index, requirement in enumerate(requirements, start=6):
+        readiness.cell(index, 1, requirement)
+        readiness.cell(index, 5, "Open")
+        status_validation.add(readiness.cell(index, 5))
+    readiness.freeze_panes = "A6"
+    readiness.auto_filter.ref = "A5:F15"
+    readiness.column_dimensions["A"].width = 62
+    readiness.column_dimensions["B"].width = 32
+    readiness.column_dimensions["C"].width = 16
+    readiness.column_dimensions["D"].width = 20
+    readiness.column_dimensions["E"].width = 18
+    readiness.column_dimensions["F"].width = 42
+    for cell in readiness[5]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="1F4E78")
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+    for row in readiness.iter_rows(min_row=6, max_row=15, min_col=1, max_col=6):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+    readiness["B3"].font = Font(bold=True, color="9C0006")
+    readiness["B3"].fill = PatternFill("solid", fgColor="FFC7CE")
+    readiness["A2"].alignment = Alignment(wrap_text=True)
+    readiness.merge_cells("A2:F2")
+    cover["A9"] = "Decision-use gate"
+    cover["B9"] = "=Readiness!B3"
+    cover["B9"].comment = Comment(
+        "The model is not cleared for decision use until each evidence item in the Readiness register is verified.",
+        "OpenAI"
     )
     dashboard["A3"] = "Covenant status"
     dashboard["C3"] = '=IF(COUNTIF(Checks!D21:H22,"BREACH")>0,"BREACH - REVIEW REQUIRED","NO FORECAST BREACH")'
