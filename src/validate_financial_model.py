@@ -162,8 +162,8 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
         close(number(debt, f"{letter}24"),
               number(debt, f"{letter}23") - number(cf, f"{letter}22"),
               f"{suffix} net debt")
-        close(number(cf, f"{letter}22"), number(inp, "C107"),
-              f"{suffix} minimum cash", tol=1e9) if number(cf, f"{letter}22") < number(inp, "C107") - TOL else None
+        if number(cf, f"{letter}22") < number(inp, "C107") - TOL:
+            raise AssertionError(f"{suffix} minimum cash covenant breached")
         if number(debt, f"{letter}20") > number(inp, "C106") + TOL:
             raise AssertionError(f"{suffix} revolver limit breached")
 
