@@ -77,6 +77,7 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
     for col in YEARS:
         year = rev.cell(4, col).value
         suffix = f"{scenario} {year}"
+        prior = chr(63 + col)
         # Hotel operating drivers and revenue build.
         close(number(rev, f"{rev.cell(50,col).coordinate}"),
               sum(number(rev, f"{chr(64+col)}{r}") for r in (6,16,26,36)),
@@ -215,10 +216,10 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
         close(number(cap, f"{letter}12"),
               number(cap, f"{letter}10") + number(cap, f"{letter}11"),
               f"{suffix} total depreciation")
+        close(number(wc, f"{letter}11"),
               number(wc, f"{letter}6") + number(wc, f"{letter}7") -
               number(wc, f"{letter}8") - number(wc, f"{letter}9") -
               number(wc, f"{letter}10"), f"{suffix} net working capital")
-        prior = chr(63 + col)
         close(number(cap, f"{letter}17"),
               number(cap, f"{prior}17") + number(cap, f"{letter}15") +
               number(cap, f"{letter}16"), f"{suffix} PP&E roll-forward")
