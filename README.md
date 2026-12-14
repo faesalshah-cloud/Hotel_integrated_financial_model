@@ -1,37 +1,69 @@
 # Multi-Centre Hotel: Five-Year Integrated Financial Model
 
-Driver-based three-statement and DCF model for a four-property hotel portfolio (FY28-FY32), built in Excel with live formulas and verified in Python. **All data is synthetic.**
+Five-year, four-property hotel portfolio model (FY28-FY32) with property operating drivers, three statements, working capital, capex, debt schedules, scenarios and DCF valuation.
 
-## What is inside
+- **V2 calculation validation:** passed using LibreOffice recalculation and independent scenario reconciliations.
+- **Decision-use gate:** NOT READY. All operating, financing and valuation assumptions remain illustrative / synthetic until replaced with evidence-backed actual data and independently reviewed.
+
+## Repository contents
+
 | Path | Purpose |
 |---|---|
-| `model/Hotel_Integrated_Model.xlsx` | The model |
-| `assumptions.json` | All inputs |
-| `src/build_model.py` | Generates the workbook |
-| `src/engine.py` | Independent Python calculation |
-| `src/reconcile.py` | Excel vs Python, all scenarios |
-| `tests/` | Reconciliation, stress and control tests |
-| `docs/METHODOLOGY.md` | Logic and limitations |
-| `outputs/` | Scenario summary and reconciliation report |
+| `Hotel_Integrated_Model.xlsx` | Preserved original workbook |
+| `model/Hotel_Integrated_Model_Decision_Ready_v2.xlsx` | Enhanced, recalculated V2 release candidate |
+| `assumptions.json` | Illustrative central assumptions, INR lakh unless stated |
+| `src/build_decision_ready.py` | Rebuilds V2 from the preserved original |
+| `src/audit_workbook.py` | Structural and formula audit |
+| `src/validate_financial_model.py` | Scenario recalculation and independent financial reconciliations |
+| `tests/test_assumptions.py` | Assumption-shape and guardrail tests |
+| `docs/METHODOLOGY.md` | Methodology, V2 improvements, validation results and decision-use limitations |
+| `.github/workflows/model-validation.yml` | Automated validation and workbook publication |
 
-## Reproduce
-Requires Python 3.10+ and LibreOffice (`soffice` on PATH).
+## V2 improvements
 
-    pip install -r requirements.txt
-    python src/build_model.py
-    python src/reconcile.py
+- TLA and TLB interest calculated on average opening / closing balances, assuming even timing through the year.
+- RCF interest transparently remains on opening balance to avoid a circular cash-sweep calculation. Actual draw dates and daily balances are required for lender-grade RCF interest.
+- Terminal value discounted at FY32 year-end (five full years); mid-year convention applies only to forecast FCFF.
+- WACC / terminal-growth sensitivity formulas use the corrected year-end terminal discounting.
+- Separate display of integrity checks, covenant warnings and decision-use readiness.
+- A ten-item evidence register on the `Readiness` worksheet. The decision-use gate remains closed until all items are evidenced and marked Verified.
+
+## Recalculated V2 scenario outputs
+
+INR crore except ratios. Outputs are based on illustrative assumptions, not actual hotel results.
+
+| Scenario | FY32 Revenue | FY32 EBITDA | Enterprise value | Equity value | Minimum DSCR | Peak revolver |
+|---|---:|---:|---:|---:|---:|---:|
+| Base | 189.82 | 63.77 | 375.07 | 303.07 | 1.67x | 0.00 |
+| Upside | 207.06 | 76.45 | 459.09 | 387.09 | 1.86x | 0.00 |
+| Downside | 155.93 | 37.93 | 201.54 | 129.54 | 1.18x | 5.78 |
+
+Base and Upside pass the 1.25x DSCR covenant in all forecast years. Downside breaches it in FY29-FY32. This is a credit / operating warning, not a model-integrity failure. Base terminal value is approximately 74.3% of enterprise value, so the DCF is sensitive to WACC and terminal growth.
+
+## Validation
+
+The automated suite recalculates Base, Upside and Downside using LibreOffice Calc and independently checks:
+- all formula results and spreadsheet error cells;
+- room-night capacity, occupancy, ADR, RevPAR and revenue aggregation;
+- EBITDA, EBIT, PBT and PAT;
+- working capital, capex and PP&E;
+- debt roll-forwards and interest expense;
+- cash flow and balance-sheet reconciliation;
+- DSCR, WACC, terminal value discounting and valuation bridge;
+- scenario ordering, covenant flags and the closed evidence gate.
+
+## What is still required before decision use
+
+This repository does not yet contain audited opening balances, actual monthly property operating data, approved budgets, executed lender terms, tax-adviser confirmation or market-supported valuation evidence. These cannot be responsibly inferred from a synthetic workbook.
+
+Complete the `Readiness` evidence register, replace synthetic assumptions with approved source data, resolve the Downside covenant breach, and obtain finance leadership / independent review before using outputs for investment, lending, acquisition or board decisions.
+
+## Reproduce locally
+
+Requires Python 3.10+ and LibreOffice Calc.
+
+    python -m pip install -r requirements.txt
     python -m pytest -q
-
-A freshly built workbook holds formulas without stored values; Excel calculates them on opening. Edits made in Excel are lost on rebuild, so put permanent changes in `assumptions.json`. Reconciliation compares against `assumptions.json`.
-
-## Headline results (INR crore; 1 crore = 100 lakh)
-| Scenario | Revenue FY32 | EBITDA FY32 | Enterprise value | Minimum DSCR | Peak revolver |
-|---|---|---|---|---|---|
-| Base | 189.8 | 63.8 | 391.8 | 1.67x | 0 |
-| Upside | 207.1 | 76.4 | 479.7 | 1.86x | 0 |
-| Downside | 155.9 | 37.9 | 210.4 | 1.15x | 6.7 |
-
-## Analyst observations
-- Downside breaches the 1.25x DSCR covenant in FY29-FY32 and needs the revolver from FY29.
-- About 75% of Base enterprise value is terminal value, so WACC and growth matter most.
-- The 10x exit-multiple cross-check gives 451.9 crore, about 15% above the perpetuity method.
+    python src/build_decision_ready.py
+    python src/audit_workbook.py
+    python src/validate_financial_model.py
