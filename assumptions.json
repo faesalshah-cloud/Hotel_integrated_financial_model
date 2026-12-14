@@ -1,0 +1,25 @@
+{
+ "_note": "All figures are illustrative/synthetic. Currency: INR lakh unless stated. FY = April-March.",
+ "years": ["FY28","FY29","FY30","FY31","FY32"],
+ "days": [366,365,365,365,366],
+ "scenario": "Base",
+ "scenarios": {
+  "Base":     {"occ_adj": 0.00,  "adr_adj": 0.000,  "cost_adj": 0.000},
+  "Upside":   {"occ_adj": 0.03,  "adr_adj": 0.010,  "cost_adj": -0.005},
+  "Downside": {"occ_adj": -0.07, "adr_adj": -0.020, "cost_adj": 0.015}
+ },
+ "centres": [
+  {"name":"Metro Business","keys":[180,180,180,180,180],"occ":[0.66,0.69,0.71,0.72,0.73],"adr":7500,"adr_g":0.055,"fnb_por":3600,"other_pct":0.07,"room_cpor":1300,"payroll":800,"fixed":320,"project":[300,500,100,0,0]},
+  {"name":"Airport","keys":[140,140,140,140,140],"occ":[0.70,0.72,0.74,0.75,0.75],"adr":6200,"adr_g":0.050,"fnb_por":2600,"other_pct":0.05,"room_cpor":1100,"payroll":580,"fixed":230,"project":[0,150,350,0,0]},
+  {"name":"Leisure Resort","keys":[90,90,110,110,110],"occ":[0.57,0.60,0.56,0.62,0.65],"adr":11000,"adr_g":0.060,"fnb_por":5000,"other_pct":0.12,"room_cpor":1800,"payroll":600,"fixed":270,"project":[900,1100,0,0,0]},
+  {"name":"Heritage Boutique","keys":[50,50,50,50,50],"occ":[0.54,0.57,0.60,0.62,0.63],"adr":9500,"adr_g":0.055,"fnb_por":4200,"other_pct":0.09,"room_cpor":1600,"payroll":280,"fixed":140,"project":[0,0,0,250,150]}
+ ],
+ "opex": {"fnb_cost_pct":0.35,"other_cost_pct":0.45,"payroll_g":0.07,"fixed_g":0.05,"utilities_pct":0.065,"sales_mkt_pct":0.07,"repairs_pct":0.035,"central":600,"central_g":0.06},
+ "wc": {"ar_days":21,"inv_days":30,"ap_days":45,"accrual_days":30,"advance_pct":0.03},
+ "capex": {"maint_pct":0.04,"life_new":12,"life_existing":20,"land":6000},
+ "opening": {"cash":800,"ar":680,"inventory":105,"ppe_net":22000,"ap":780,"accruals":200,"advances":260,"tla":8000,"tlb":0,"revolver":0,"share_capital":12000,"tax_losses":0},
+ "debt": {"tla_rate":0.095,"tla_repay":[900,1000,1100,1200,1300],"tlb_rate":0.105,"tlb_draw":[800,1000,0,0,0],"tlb_repay":[0,100,300,400,400],"rcf_rate":0.11,"rcf_limit":2000,"min_cash":500,"cash_rate":0.05,"payout":0.20},
+ "tax": {"rate":0.2517},
+ "dcf": {"rf":0.068,"beta":1.10,"erp":0.075,"kd":0.10,"debt_weight":0.35,"tg":0.05,"terminal_capex_pct":0.085,"exit_multiple":10.0,"mid_year":1},
+ "covenants": {"max_leverage":3.5,"min_dscr":1.25}
+}
