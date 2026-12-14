@@ -26,10 +26,21 @@ jobs:
         run: python -m pytest -q
       - name: Generate workbook structural audit
         run: python src/audit_workbook.py
-      - name: Upload audit report
+      - name: Install LibreOffice for independent formula recalculation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-calc
+      - name: Recalculate a copy of the workbook
+        run: |
+          mkdir -p outputs/recalculated
+          libreoffice --headless --convert-to xlsx --outdir outputs/recalculated Hotel_Integrated_Model.xlsx
+          test -s outputs/recalculated/Hotel_Integrated_Model.xlsx
+      - name: Upload audit report and recalculated workbook
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hotel-model-audit
-          path: outputs/workbook_audit.json
+          path: |
+            outputs/workbook_audit.json
+            outputs/recalculated/Hotel_Integrated_Model.xlsx
           if-no-files-found: warn
