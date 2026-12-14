@@ -130,8 +130,91 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
               f"{suffix} profit after tax")
 
         letter = chr(64 + col)
+        # Property-level operating drivers, revenue build and scenario overlays.
+        input_rows = [
+            (6, 21, 22, 24, 25, 26, 27),
+            (16, 32, 33, 35, 36, 37, 38),
+            (26, 43, 44, 46, 47, 48, 49),
+            (36, 54, 55, 57, 58, 59, 60),
+        ]
+        for base_row, key_row, occ_row, adr_row, adr_growth_row, fnb_row, other_row in input_rows:
+            actual_occ = number(rev, f"{letter}{base_row+1}")
+            expected_occ = max(0, min(0.95, number(inp, f"{letter}{occ_row}") + number(inp, "C16")))
+            close(actual_occ, expected_occ, f"{suffix} scenario occupancy row {base_row+1}")
+            close(number(rev, f"{letter}{base_row}"),
+                  number(inp, f"{letter}{key_row}") * number(inp, f"{letter}19"),
+                  f"{suffix} available room nights row {base_row}")
+            close(number(rev, f"{letter}{base_row+2}"),
+                  number(rev, f"{letter}{base_row}") * actual_occ,
+                  f"{suffix} occupied room nights row {base_row+2}")
+            prior_adr = number(inp, f"C{adr_row}") * (1 + number(inp, "C17")) if col == 4 else number(rev, f"{prior}{base_row+3}") * (1 + number(inp, f"C{adr_growth_row}") + number(inp, "C17"))
+            close(number(rev, f"{letter}{base_row+3}"), prior_adr,
+                  f"{suffix} ADR row {base_row+3}")
+            close(number(rev, f"{letter}{base_row+4}"),
+                  number(rev, f"{letter}{base_row+3}") * actual_occ,
+                  f"{suffix} RevPAR row {base_row+4}")
+            close(number(rev, f"{letter}{base_row+5}"),
+                  number(rev, f"{letter}{base_row+2}") * number(rev, f"{letter}{base_row+3}") / 100000,
+                  f"{suffix} rooms revenue row {base_row+5}")
+            close(number(rev, f"{letter}{base_row+6}"),
+                  number(rev, f"{letter}{base_row+2}") * number(inp, f"C{fnb_row}") *
+                  (number(rev, f"{letter}{base_row+3}") / number(rev, f"D{base_row+3}")) / 100000,
+                  f"{suffix} F&B revenue row {base_row+6}")
+            close(number(rev, f"{letter}{base_row+7}"),
+                  number(rev, f"{letter}{base_row+5}") * number(inp, f"C{other_row}"),
+                  f"{suffix} other revenue row {base_row+7}")
+            close(number(rev, f"{letter}{base_row+8}"),
+                  sum(number(rev, f"{letter}{r}") for r in (base_row+5, base_row+6, base_row+7)),
+                  f"{suffix} total centre revenue row {base_row+8}")
+
+        # Income tax losses and tax expense roll-forward.
+        close(number(inc, f"{letter}20"),
+              number(inp, "C97") if col == 4 else number(inc, f"{prior}22"),
+              f"{suffix} tax losses brought forward")
+        close(number(inc, f"{letter}21"),
+              max(0, number(inc, f"{letter}19") - number(inc, f"{letter}20")),
+              f"{suffix} taxable profit")
+        close(number(inc, f"{letter}22"),
+              max(0, number(inc, f"{letter}20") - number(inc, f"{letter}19")),
+              f"{suffix} tax losses carried forward")
+        close(number(inc, f"{letter}23"),
+              number(inc, f"{letter}21") * number(inp, "C111"),
+              f"{suffix} tax expense")
+
         # Working capital and capex schedules.
-        close(number(wc, f"{letter}11"),
+        close(number(wc, f"{letter}6"),
+              number(rev, f"{letter}49") * number(inp, "C75") / number(inp, f"{letter}19"),
+              f"{suffix} receivables")
+        close(number(wc, f"{letter}7"),
+              sum(number(opx, f"{letter}{r}") for r in (7,15,23,31)) *
+              number(inp, "C76") / number(inp, f"{letter}19"),
+              f"{suffix} inventory")
+        close(number(wc, f"{letter}8"),
+              (number(opx, f"{letter}43") - number(opx, f"{letter}39")) *
+              number(inp, "C77") / number(inp, f"{letter}19"),
+              f"{suffix} payables")
+        close(number(wc, f"{letter}9"),
+              number(opx, f"{letter}39") * number(inp, "C78") / number(inp, f"{letter}19"),
+              f"{suffix} accrued payroll")
+        close(number(wc, f"{letter}10"),
+              number(rev, f"{letter}46") * number(inp, "C79"),
+              f"{suffix} guest advances")
+        close(number(cap, f"{letter}6"),
+              number(rev, f"{letter}49") * number(inp, "C81"),
+              f"{suffix} maintenance capex")
+        close(number(cap, f"{letter}7"),
+              sum(number(inp, f"{letter}{r}") for r in (23,34,45,56)),
+              f"{suffix} project capex")
+        close(number(cap, f"{letter}10"),
+              (number(inp, "C89") - number(inp, "C84")) / number(inp, "C83"),
+              f"{suffix} existing asset depreciation")
+        cumulative_capex = sum(number(cap, f"{chr(64+k)}8") for k in range(4, col+1))
+        close(number(cap, f"{letter}11"),
+              (cumulative_capex - 0.5 * number(cap, f"{letter}8")) / number(inp, "C82"),
+              f"{suffix} forecast capex depreciation")
+        close(number(cap, f"{letter}12"),
+              number(cap, f"{letter}10") + number(cap, f"{letter}11"),
+              f"{suffix} total depreciation")
               number(wc, f"{letter}6") + number(wc, f"{letter}7") -
               number(wc, f"{letter}8") - number(wc, f"{letter}9") -
               number(wc, f"{letter}10"), f"{suffix} net working capital")
@@ -195,6 +278,32 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
     close(number(dcf, "C23"),
           number(dcf, "C22") / (1 + number(dcf, "C8")) ** 5,
           f"{scenario} terminal value discounted at year 5")
+    for col in YEARS:
+        letter = chr(64 + col)
+        close(number(dcf, f"{letter}11"),
+              -max(0, number(dcf, f"{letter}10")) * number(inp, "C111"),
+              f"{scenario} {letter} tax on EBIT")
+        close(number(dcf, f"{letter}15"),
+              number(dcf, f"{letter}10") + number(dcf, f"{letter}11") +
+              number(dcf, f"{letter}12") + number(dcf, f"{letter}13") +
+              number(dcf, f"{letter}14"), f"{scenario} {letter} FCFF")
+        close(number(dcf, f"{letter}18"),
+              number(dcf, f"{letter}15") / (1 + number(dcf, "C8")) ** number(dcf, f"{letter}16"),
+              f"{scenario} {letter} PV of FCFF")
+    close(number(dcf, "C20"),
+          number(inc, "H16") * (1-number(inp, "C111")) + number(cap, "H12") -
+          number(rev, "H49") * number(inp, "C119"),
+          f"{scenario} normalised terminal FCF")
+    close(number(dcf, "C21"),
+          number(dcf, "C20") * (1+number(inp, "C118")) -
+          number(wc, "H11") * number(inp, "C118"),
+          f"{scenario} terminal-year FCF")
+    close(number(dcf, "C22"),
+          number(dcf, "C21") / (number(dcf, "C8")-number(inp, "C118")),
+          f"{scenario} terminal value")
+    close(number(dcf, "C25"),
+          sum(number(dcf, f"{chr(64+k)}18") for k in YEARS),
+          f"{scenario} PV forecast FCFF")
     close(number(dcf, "C26"), number(dcf, "C25") + number(dcf, "C23"),
           f"{scenario} enterprise value")
     close(number(dcf, "C29"), number(dcf, "C26") + number(dcf, "C27") + number(dcf, "C28"),
@@ -203,6 +312,14 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
         raise AssertionError(f"{scenario}: WACC must exceed terminal growth")
     close(number(v["Dashboard"], "F34"), number(dcf, "C26"),
           f"{scenario} sensitivity centre cross-check")
+    for row in range(32, 37):
+        values = [number(v["Dashboard"], f"{chr(64+col)}{row}") for col in range(4, 9)]
+        if any(values[i+1] <= values[i] for i in range(4)):
+            raise AssertionError(f"{scenario}: EV sensitivity must rise with terminal growth in row {row}")
+    for col in range(4, 9):
+        values = [number(v["Dashboard"], f"{chr(64+col)}{row}") for row in range(32, 37)]
+        if any(values[i+1] >= values[i] for i in range(4)):
+            raise AssertionError(f"{scenario}: EV sensitivity must fall as WACC rises in column {col}")
 
     if checks["C19"].value != "ALL CHECKS PASS" or number(checks, "C18") != 0:
         raise AssertionError(f"{scenario}: workbook integrity checks failed")
