@@ -11,7 +11,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "Hotel_Integrated_Model.xlsx"
+SOURCE_CANDIDATES = [ROOT / "model" / "Hotel_Integrated_Model_Decision_Ready_v2.xlsx", ROOT / "Hotel_Integrated_Model.xlsx"]
+SOURCE = next((p for p in SOURCE_CANDIDATES if p.is_file()), SOURCE_CANDIDATES[-1])
 YEARS = range(4, 9)  # D:H
 TOL = 0.02  # INR lakh, allowing for spreadsheet rounding
 
@@ -107,6 +108,15 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
         close(number(inc, f"{chr(64+col)}16"),
               number(inc, f"{chr(64+col)}14") - number(cap, f"{chr(64+col)}12"),
               f"{suffix} EBIT")
+        close(number(debt, f"{chr(64+col)}9"),
+              ((number(debt, f"{chr(64+col)}6") + number(debt, f"{chr(64+col)}8")) / 2) *
+              number(inp, "C100"), f"{suffix} average-balance TLA interest")
+        close(number(debt, f"{chr(64+col)}15"),
+              ((number(debt, f"{chr(64+col)}11") + number(debt, f"{chr(64+col)}14")) / 2) *
+              number(inp, "C102"), f"{suffix} average-balance TLB interest")
+        close(number(debt, f"{chr(64+col)}21"),
+              number(debt, f"{chr(64+col)}18") * number(inp, "C105"),
+              f"{suffix} opening-balance RCF interest")
         close(number(inc, f"{chr(64+col)}17"),
               number(debt, f"{chr(64+col)}9") + number(debt, f"{chr(64+col)}15") +
               number(debt, f"{chr(64+col)}21"),
@@ -182,6 +192,9 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
           f"{scenario} CAPM cost of equity")
     close(number(dcf, "C7"), number(inp, "C116") * (1 - number(inp, "C111")),
           f"{scenario} after-tax cost of debt")
+    close(number(dcf, "C23"),
+          number(dcf, "C22") / (1 + number(dcf, "C8")) ** 5,
+          f"{scenario} terminal value discounted at year 5")
     close(number(dcf, "C26"), number(dcf, "C25") + number(dcf, "C23"),
           f"{scenario} enterprise value")
     close(number(dcf, "C29"), number(dcf, "C26") + number(dcf, "C27") + number(dcf, "C28"),
@@ -270,7 +283,8 @@ def main() -> int:
             "All three scenarios recalculate with no formula cache gaps or spreadsheet errors.",
             "All built-in integrity checks and independent statement/debt/valuation reconciliations pass.",
             "Downside DSCR breaches the 1.25x minimum covenant in FY29-FY32; this is a business warning, not a model-integrity failure.",
-            "The model uses opening-balance interest for debt facilities, so same-year drawdowns do not incur interest until the following forecast year.",
+            "TLA and TLB interest use average opening/closing balances; RCF interest uses opening balance to avoid a circular cash-sweep dependency.",
+            "Terminal value is discounted at the FY32 year-end (five full years); mid-year convention applies only to forecast-period FCFF.",
             "Terminal value contributes a material share of enterprise value; valuation remains sensitive to WACC and terminal growth."
         ]
     }
