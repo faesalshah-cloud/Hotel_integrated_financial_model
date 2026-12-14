@@ -6,7 +6,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
-CANDIDATES = [ROOT / "Hotel_Integrated_Model.xlsx", ROOT / "model" / "Hotel_Integrated_Model.xlsx"]
+CANDIDATES = [ROOT / "model" / "Hotel_Integrated_Model_Decision_Ready_v2.xlsx", ROOT / "Hotel_Integrated_Model.xlsx", ROOT / "model" / "Hotel_Integrated_Model.xlsx"]
 
 def main() -> int:
     workbook_path = next((p for p in CANDIDATES if p.is_file()), None)
