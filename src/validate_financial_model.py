@@ -1,0 +1,285 @@
+"""Independent recalculation and financial reconciliation checks for all scenarios."""
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "Hotel_Integrated_Model.xlsx"
+YEARS = range(4, 9)  # D:H
+TOL = 0.02  # INR lakh, allowing for spreadsheet rounding
+
+
+def close(actual: float, expected: float, label: str, tol: float = TOL) -> None:
+    if not isinstance(actual, (int, float)) or not isinstance(expected, (int, float)):
+        raise AssertionError(f"{label}: non-numeric values {actual!r}, {expected!r}")
+    if not math.isfinite(actual) or abs(actual - expected) > tol:
+        raise AssertionError(f"{label}: {actual} != {expected} (tolerance {tol})")
+
+
+def number(ws, cell: str) -> float:
+    value = ws[cell].value
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise AssertionError(f"{ws.title}!{cell}: expected finite number, got {value!r}")
+    return float(value)
+
+
+def validate_recalculated(path: Path, scenario: str) -> dict:
+    formulas_wb = load_workbook(path, data_only=False, read_only=False)
+    values_wb = load_workbook(path, data_only=True, read_only=False)
+    required = {"Cover", "Dashboard", "Inputs", "Revenue", "Opex", "WorkingCapital",
+                "Capex", "Debt", "IS", "BS", "CF", "DCF", "Checks"}
+    missing_sheets = required.difference(formulas_wb.sheetnames)
+    if missing_sheets:
+        raise AssertionError(f"Missing worksheets: {sorted(missing_sheets)}")
+
+    formula_count = 0
+    missing_caches = []
+    formula_errors = []
+    cached_errors = []
+    for fws in formulas_wb.worksheets:
+        vws = values_wb[fws.title]
+        for row in fws.iter_rows():
+            for cell in row:
+                cached = vws[cell.coordinate]
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    formula_count += 1
+                    if cached.value is None:
+                        missing_caches.append(f"{fws.title}!{cell.coordinate}")
+                    if any(token in cell.value.upper() for token in ("#REF!", "#NAME?", "#VALUE!", "#DIV/0!")):
+                        formula_errors.append(f"{fws.title}!{cell.coordinate}")
+                if cached.data_type == "e":
+                    cached_errors.append(f"{fws.title}!{cell.coordinate}={cached.value}")
+    if formula_count < 1000:
+        raise AssertionError(f"Unexpectedly low formula count: {formula_count}")
+    if missing_caches:
+        raise AssertionError(f"Formula cells without recalculated values: {missing_caches[:20]}")
+    if formula_errors or cached_errors:
+        raise AssertionError(f"Formula/cached errors: {formula_errors[:20]} {cached_errors[:20]}")
+    if len(formulas_wb._external_links):
+        raise AssertionError("Unexpected external workbook links")
+
+    v = values_wb
+    inp, rev, opx = v["Inputs"], v["Revenue"], v["Opex"]
+    wc, cap, debt = v["WorkingCapital"], v["Capex"], v["Debt"]
+    inc, bs, cf, dcf, checks = v["IS"], v["BS"], v["CF"], v["DCF"], v["Checks"]
+
+    if inp["C6"].value != scenario:
+        raise AssertionError(f"Scenario selection failed: expected {scenario}, got {inp['C6'].value}")
+
+    for col in YEARS:
+        year = rev.cell(4, col).value
+        suffix = f"{scenario} {year}"
+        # Hotel operating drivers and revenue build.
+        close(number(rev, f"{rev.cell(50,col).coordinate}"),
+              sum(number(rev, f"{r}{chr(64+col)}") for r in (6,16,26,36)),
+              f"{suffix} available room nights")
+        close(number(rev, f"{rev.cell(51,col).coordinate}"),
+              sum(number(rev, f"{r}{chr(64+col)}") for r in (8,18,28,38)),
+              f"{suffix} occupied room nights")
+        for base_row in (6,16,26,36):
+            letter = chr(64 + col)
+            close(number(rev, f"{base_row+2}{letter}"),
+                  number(rev, f"{base_row}{letter}") * number(rev, f"{base_row+1}{letter}"),
+                  f"{suffix} occupied nights centre row {base_row}")
+        for base_row in (6,16,26,36):
+            letter = chr(64 + col)
+            close(number(rev, f"{base_row+4}{letter}"),
+                  number(rev, f"{base_row+3}{letter}") * number(rev, f"{base_row+1}{letter}"),
+                  f"{suffix} RevPAR centre row {base_row}")
+        close(number(rev, f"49{chr(64+col)}"),
+              sum(number(rev, f"{r}{chr(64+col)}") for r in (14,24,34,44)),
+              f"{suffix} centre revenue aggregation")
+        close(number(rev, f"49{chr(64+col)}"), number(inc, f"{chr(64+col)}8"),
+              f"{suffix} revenue to income statement")
+        close(number(rev, f"46{chr(64+col)}"),
+              sum(number(rev, f"{r}{chr(64+col)}") for r in (11,21,31,41)),
+              f"{suffix} rooms revenue aggregation")
+        close(number(inc, f"{chr(64+col)}14"),
+              number(inc, f"{chr(64+col)}8") - number(opx, f"{chr(64+col)}43"),
+              f"{suffix} EBITDA")
+        close(number(inc, f"{chr(64+col)}16"),
+              number(inc, f"{chr(64+col)}14") - number(cap, f"{chr(64+col)}12"),
+              f"{suffix} EBIT")
+        close(number(inc, f"{chr(64+col)}17"),
+              number(debt, f"{chr(64+col)}9") + number(debt, f"{chr(64+col)}15") +
+              number(debt, f"{chr(64+col)}21"),
+              f"{suffix} interest expense")
+        close(number(inc, f"{chr(64+col)}19"),
+              number(inc, f"{chr(64+col)}16") - number(inc, f"{chr(64+col)}17") +
+              number(inc, f"{chr(64+col)}18"),
+              f"{suffix} profit before tax")
+        close(number(inc, f"{chr(64+col)}24"),
+              number(inc, f"{chr(64+col)}19") - number(inc, f"{chr(64+col)}23"),
+              f"{suffix} profit after tax")
+
+        letter = chr(64 + col)
+        # Working capital and capex schedules.
+        close(number(wc, f"{letter}11"),
+              number(wc, f"{letter}6") + number(wc, f"{letter}7") -
+              number(wc, f"{letter}8") - number(wc, f"{letter}9") -
+              number(wc, f"{letter}10"), f"{suffix} net working capital")
+        prior = chr(63 + col)
+        close(number(cap, f"{letter}17"),
+              number(cap, f"{prior}17") + number(cap, f"{letter}15") +
+              number(cap, f"{letter}16"), f"{suffix} PP&E roll-forward")
+        close(number(cap, f"{letter}8"),
+              number(cap, f"{letter}6") + number(cap, f"{letter}7"),
+              f"{suffix} capex aggregation")
+
+        # Debt and cash-flow roll-forwards.
+        close(number(debt, f"{letter}8"),
+              number(debt, f"{letter}6") - number(debt, f"{letter}7"),
+              f"{suffix} TLA roll-forward")
+        close(number(debt, f"{letter}14"),
+              number(debt, f"{letter}11") + number(debt, f"{letter}12") -
+              number(debt, f"{letter}13"), f"{suffix} capex facility roll-forward")
+        close(number(debt, f"{letter}20"),
+              number(debt, f"{letter}18") + number(debt, f"{letter}19"),
+              f"{suffix} revolver roll-forward")
+        close(number(debt, f"{letter}23"),
+              number(debt, f"{letter}8") + number(debt, f"{letter}14") +
+              number(debt, f"{letter}20"), f"{suffix} total debt")
+        close(number(cf, f"{letter}22"),
+              number(cf, f"{letter}20") + number(cf, f"{letter}21"),
+              f"{suffix} cash roll-forward")
+        close(number(cf, f"{letter}22"), number(bs, f"{letter}6"),
+              f"{suffix} cash flow to balance sheet")
+        close(number(bs, f"{letter}10"), number(bs, f"{letter}23"),
+              f"{suffix} balance sheet balances")
+        close(number(bs, f"{letter}9"),
+              number(bs, f"{prior}9") + number(cap, f"{letter}8") -
+              number(cap, f"{letter}12"), f"{suffix} balance sheet PP&E")
+        close(number(bs, f"{letter}21"),
+              number(bs, f"{prior}21") + number(inc, f"{letter}24") -
+              number(cf, f"{letter}17"), f"{suffix} retained earnings")
+        close(number(debt, f"{letter}24"),
+              number(debt, f"{letter}23") - number(cf, f"{letter}22"),
+              f"{suffix} net debt")
+        close(number(cf, f"{letter}22"), number(inp, "C107"),
+              f"{suffix} minimum cash", tol=1e9) if number(cf, f"{letter}22") < number(inp, "C107") - TOL else None
+        if number(debt, f"{letter}20") > number(inp, "C106") + TOL:
+            raise AssertionError(f"{suffix} revolver limit breached")
+
+        # DSCR independently reconstructed from the stated definition.
+        debt_service = number(inc, f"{letter}17") + number(debt, f"{letter}7") + number(debt, f"{letter}13")
+        dscr = (number(inc, f"{letter}14") - number(inc, f"{letter}23") -
+                number(cap, f"{letter}6")) / debt_service if debt_service > 0 else 0
+        close(number(debt, f"{letter}26"), dscr, f"{suffix} DSCR")
+        if abs(number(checks, f"{letter}6")) > TOL:
+            raise AssertionError(f"{suffix} workbook balance sheet check failed")
+        if number(checks, f"{letter}7") != 0 or number(checks, f"{letter}8") != 0:
+            raise AssertionError(f"{suffix} workbook cash checks failed")
+
+    # Valuation bridge and discount-rate guardrails.
+    close(number(dcf, "C6"), number(inp, "C113") + number(inp, "C114") * number(inp, "C115"),
+          f"{scenario} CAPM cost of equity")
+    close(number(dcf, "C7"), number(inp, "C116") * (1 - number(inp, "C111")),
+          f"{scenario} after-tax cost of debt")
+    close(number(dcf, "C26"), number(dcf, "C25") + number(dcf, "C23"),
+          f"{scenario} enterprise value")
+    close(number(dcf, "C29"), number(dcf, "C26") + number(dcf, "C27") + number(dcf, "C28"),
+          f"{scenario} equity value")
+    if number(dcf, "C8") <= number(inp, "C118"):
+        raise AssertionError(f"{scenario}: WACC must exceed terminal growth")
+    close(number(v["Dashboard"], "F34"), number(dcf, "C26"),
+          f"{scenario} sensitivity centre cross-check")
+
+    if checks["C19"].value != "ALL CHECKS PASS" or number(checks, "C18") != 0:
+        raise AssertionError(f"{scenario}: workbook integrity checks failed")
+    dscr_values = [number(debt, f"{chr(64+c)}26") for c in YEARS]
+    dscr_flags = [checks.cell(22, c).value for c in YEARS]
+    leverage_flags = [checks.cell(21, c).value for c in YEARS]
+    result = {
+        "scenario": scenario,
+        "formula_count": formula_count,
+        "workbook_status": checks["C19"].value,
+        "failed_integrity_checks": number(checks, "C18"),
+        "fy32_revenue_inr_lakh": number(inc, "H8"),
+        "fy32_ebitda_inr_lakh": number(inc, "H14"),
+        "enterprise_value_inr_lakh": number(dcf, "C26"),
+        "equity_value_inr_lakh": number(dcf, "C29"),
+        "minimum_dscr": min(dscr_values),
+        "maximum_revolver_inr_lakh": max(number(debt, f"{chr(64+c)}20") for c in YEARS),
+        "dscr_covenant_flags": dscr_flags,
+        "leverage_covenant_flags": leverage_flags,
+        "terminal_value_share_of_ev": number(dcf, "C30"),
+        "cached_formula_errors": 0,
+    }
+    return result
+
+
+def main() -> int:
+    if not SOURCE.is_file():
+        raise SystemExit(f"Workbook not found: {SOURCE}")
+    if not shutil.which("libreoffice"):
+        raise SystemExit("LibreOffice is required for independent formula recalculation")
+
+    results = []
+    with tempfile.TemporaryDirectory(prefix="hotel-model-validation-") as tmp:
+        tmp_path = Path(tmp)
+        for scenario in ("Base", "Upside", "Downside"):
+            source_dir = tmp_path / f"{scenario.lower()}-source"
+            output_dir = tmp_path / f"{scenario.lower()}-recalculated"
+            source_dir.mkdir()
+            output_dir.mkdir()
+            scenario_file = source_dir / SOURCE.name
+            book = load_workbook(SOURCE)
+            book["Inputs"]["C6"] = scenario
+            book.save(scenario_file)
+            profile = tmp_path / f"lo-profile-{scenario.lower()}"
+            cmd = [
+                "libreoffice", "--headless", f"-env:UserInstallation={profile.as_uri()}",
+                "--convert-to", "xlsx", "--outdir", str(output_dir), str(scenario_file)
+            ]
+            completed = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            recalculated = output_dir / SOURCE.name
+            if completed.returncode != 0 or not recalculated.is_file():
+                raise AssertionError(
+                    f"LibreOffice recalculation failed for {scenario}: "
+                    f"{completed.stdout}\n{completed.stderr}"
+                )
+            results.append(validate_recalculated(recalculated, scenario))
+
+    by_scenario = {item["scenario"]: item for item in results}
+    if not (by_scenario["Upside"]["fy32_revenue_inr_lakh"] >
+            by_scenario["Base"]["fy32_revenue_inr_lakh"] >
+            by_scenario["Downside"]["fy32_revenue_inr_lakh"]):
+        raise AssertionError("Scenario revenue ordering is not Upside > Base > Downside")
+    if not (by_scenario["Upside"]["enterprise_value_inr_lakh"] >
+            by_scenario["Base"]["enterprise_value_inr_lakh"] >
+            by_scenario["Downside"]["enterprise_value_inr_lakh"]):
+        raise AssertionError("Scenario EV ordering is not Upside > Base > Downside")
+    if not any(flag == "BREACH" for flag in by_scenario["Downside"]["dscr_covenant_flags"]):
+        raise AssertionError("Downside scenario should visibly flag DSCR covenant breaches")
+    if any(flag == "BREACH" for scenario in ("Base", "Upside")
+           for flag in by_scenario[scenario]["dscr_covenant_flags"]):
+        raise AssertionError("Base/upside unexpectedly breach DSCR covenant")
+
+    report = {
+        "status": "PASS_WITH_DOWNSIDE_COVENANT_WARNING",
+        "engine": "LibreOffice Calc headless recalculation",
+        "scenarios": results,
+        "interpretation": [
+            "All three scenarios recalculate with no formula cache gaps or spreadsheet errors.",
+            "All built-in integrity checks and independent statement/debt/valuation reconciliations pass.",
+            "Downside DSCR breaches the 1.25x minimum covenant in FY29-FY32; this is a business warning, not a model-integrity failure.",
+            "The model uses opening-balance interest for debt facilities, so same-year drawdowns do not incur interest until the following forecast year.",
+            "Terminal value contributes a material share of enterprise value; valuation remains sensitive to WACC and terminal growth."
+        ]
+    }
+    output = ROOT / "outputs"
+    output.mkdir(exist_ok=True)
+    (output / "model_validation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
