@@ -35,7 +35,7 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
     formulas_wb = load_workbook(path, data_only=False, read_only=False)
     values_wb = load_workbook(path, data_only=True, read_only=False)
     required = {"Cover", "Dashboard", "Inputs", "Revenue", "Opex", "WorkingCapital",
-                "Capex", "Debt", "IS", "BS", "CF", "DCF", "Checks"}
+                "Capex", "Debt", "IS", "BS", "CF", "DCF", "Checks", "Readiness"}
     missing_sheets = required.difference(formulas_wb.sheetnames)
     if missing_sheets:
         raise AssertionError(f"Missing worksheets: {sorted(missing_sheets)}")
@@ -206,6 +206,11 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
 
     if checks["C19"].value != "ALL CHECKS PASS" or number(checks, "C18") != 0:
         raise AssertionError(f"{scenario}: workbook integrity checks failed")
+    readiness = v["Readiness"]
+    if readiness["B3"].value != "NOT READY - EVIDENCE REQUIRED":
+        raise AssertionError(f"{scenario}: evidence gate must remain closed while evidence register is unverified")
+    if sum(1 for r in range(6, 16) if readiness.cell(r, 5).value != "Verified") != 10:
+        raise AssertionError(f"{scenario}: readiness evidence register is incomplete or unexpectedly marked verified")
     dscr_values = [number(debt, f"{chr(64+c)}26") for c in YEARS]
     dscr_flags = [checks.cell(22, c).value for c in YEARS]
     leverage_flags = [checks.cell(21, c).value for c in YEARS]
@@ -214,6 +219,7 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
         "formula_count": formula_count,
         "workbook_status": checks["C19"].value,
         "failed_integrity_checks": number(checks, "C18"),
+        "decision_use_gate": readiness["B3"].value,
         "fy32_revenue_inr_lakh": number(inc, "H8"),
         "fy32_ebitda_inr_lakh": number(inc, "H14"),
         "enterprise_value_inr_lakh": number(dcf, "C26"),
