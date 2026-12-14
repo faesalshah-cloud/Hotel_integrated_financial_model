@@ -78,28 +78,28 @@ def validate_recalculated(path: Path, scenario: str) -> dict:
         suffix = f"{scenario} {year}"
         # Hotel operating drivers and revenue build.
         close(number(rev, f"{rev.cell(50,col).coordinate}"),
-              sum(number(rev, f"{r}{chr(64+col)}") for r in (6,16,26,36)),
+              sum(number(rev, f"{chr(64+col)}{r}") for r in (6,16,26,36)),
               f"{suffix} available room nights")
         close(number(rev, f"{rev.cell(51,col).coordinate}"),
-              sum(number(rev, f"{r}{chr(64+col)}") for r in (8,18,28,38)),
+              sum(number(rev, f"{chr(64+col)}{r}") for r in (8,18,28,38)),
               f"{suffix} occupied room nights")
         for base_row in (6,16,26,36):
             letter = chr(64 + col)
-            close(number(rev, f"{base_row+2}{letter}"),
-                  number(rev, f"{base_row}{letter}") * number(rev, f"{base_row+1}{letter}"),
+            close(number(rev, f"{letter}{base_row+2}"),
+                  number(rev, f"{letter}{base_row}") * number(rev, f"{letter}{base_row+1}"),
                   f"{suffix} occupied nights centre row {base_row}")
         for base_row in (6,16,26,36):
             letter = chr(64 + col)
-            close(number(rev, f"{base_row+4}{letter}"),
-                  number(rev, f"{base_row+3}{letter}") * number(rev, f"{base_row+1}{letter}"),
+            close(number(rev, f"{letter}{base_row+4}"),
+                  number(rev, f"{letter}{base_row+3}") * number(rev, f"{letter}{base_row+1}"),
                   f"{suffix} RevPAR centre row {base_row}")
-        close(number(rev, f"49{chr(64+col)}"),
-              sum(number(rev, f"{r}{chr(64+col)}") for r in (14,24,34,44)),
+        close(number(rev, f"{chr(64+col)}49"),
+              sum(number(rev, f"{chr(64+col)}{r}") for r in (14,24,34,44)),
               f"{suffix} centre revenue aggregation")
-        close(number(rev, f"49{chr(64+col)}"), number(inc, f"{chr(64+col)}8"),
+        close(number(rev, f"{chr(64+col)}49"), number(inc, f"{chr(64+col)}8"),
               f"{suffix} revenue to income statement")
-        close(number(rev, f"46{chr(64+col)}"),
-              sum(number(rev, f"{r}{chr(64+col)}") for r in (11,21,31,41)),
+        close(number(rev, f"{chr(64+col)}46"),
+              sum(number(rev, f"{chr(64+col)}{r}") for r in (11,21,31,41)),
               f"{suffix} rooms revenue aggregation")
         close(number(inc, f"{chr(64+col)}14"),
               number(inc, f"{chr(64+col)}8") - number(opx, f"{chr(64+col)}43"),
