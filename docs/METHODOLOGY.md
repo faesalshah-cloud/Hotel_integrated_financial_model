@@ -1,49 +1,68 @@
-# Model methodology and validation boundaries
+# Hotel portfolio model methodology and V2 validation
 
-## Scope
-This repository contains a five-year, four-property hotel portfolio model (FY28-FY32) with operating drivers, three financial statements, debt schedules, scenario analysis and DCF valuation. Current assumptions are explicitly illustrative and synthetic, not actual property or market data.
+## Scope and status
+This is a five-year, four-property hotel portfolio model (FY28-FY32) with property operating drivers, three financial statements, working capital, capex, debt schedules, scenario analysis and DCF valuation. The original workbook is preserved at the repository root. The enhanced release candidate is `model/Hotel_Integrated_Model_Decision_Ready_v2.xlsx`.
+
+**Calculation status:** the V2 workbook passes LibreOffice recalculation and independent scenario reconciliation.
+
+**Decision-use status:** NOT READY. The operating, financing and valuation inputs are synthetic. The `Readiness` sheet contains a ten-item evidence register and a release gate that remains closed until the evidence is supplied, reviewed and marked Verified. Passing formula and reconciliation checks does not establish that the assumptions are true or that a transaction is financeable.
 
 ## Units and periods
-- Currency inputs are INR lakh unless a field explicitly states otherwise.
-- Financial years run April to March.
-- The five-year day-count vector is 366, 365, 365, 365, 366.
+- All financial values are INR lakh unless otherwise stated.
+- Forecast periods are FY28-FY32, April to March.
+- Day counts are 366, 365, 365, 365 and 366.
 
-## Operating drivers
-Property-level assumptions include room inventory, occupancy, average daily rate (ADR), ADR growth, food-and-beverage revenue per occupied room, other revenue share, room cost per occupied room, payroll, fixed costs and project capex. Scenario overlays adjust occupancy, ADR growth and cost inflation.
+## V2 model improvements
+1. TLA interest is calculated on average opening and closing balances, reflecting scheduled principal repayments assumed evenly through each year.
+2. TLB interest is calculated on average opening and closing balances, reflecting scheduled drawdowns and repayments assumed evenly through each year.
+3. RCF interest remains on opening balance to avoid circularity between the cash-balancing draw, interest expense and closing cash. This is a simplifying convention; actual draw dates and daily balances are needed for lender-grade interest.
+4. DCF terminal value is discounted at the FY32 year-end, five full years from the valuation date. The mid-year convention applies to interim forecast FCFF only.
+5. The WACC / terminal-growth sensitivity table uses the same year-end terminal value discounting convention.
+6. The workbook separately displays mathematical integrity, covenant compliance and the decision-use evidence gate.
+7. A ten-item Readiness register requires evidence for opening balances, hotel operating history, revenue mix, payroll and costs, capex, debt agreements, tax, working capital and market-supported valuation assumptions.
 
-## Financing and valuation assumptions
-Inputs include working-capital days, maintenance capex, opening balances, term-loan draws and repayments, revolver limits, cash/debt interest rates, tax, payout, CAPM inputs, terminal growth and an exit-multiple cross-check.
+## Scenario results after V2 improvements
+All figures below are recalculated from the current illustrative workbook. Currency is INR crore except ratios.
+
+| Scenario | FY32 revenue | FY32 EBITDA | Enterprise value | Equity value | Minimum DSCR | Peak revolver |
+|---|---:|---:|---:|---:|---:|---:|
+| Base | 189.82 | 63.77 | 375.07 | 303.07 | 1.67x | 0.00 |
+| Upside | 207.06 | 76.45 | 459.09 | 387.09 | 1.86x | 0.00 |
+| Downside | 155.93 | 37.93 | 201.54 | 129.54 | 1.18x | 5.78 |
+
+- Base and Upside pass the 1.25x DSCR covenant in all forecast years.
+- Downside breaches the 1.25x DSCR covenant in FY29-FY32; its minimum DSCR is approximately 1.18x. Peak revolver usage is approximately INR 5.78 crore.
+- The Downside covenant breach is a business / financing warning, not a model-integrity failure.
+- Base terminal value remains approximately 74.3% of enterprise value. The DCF remains sensitive to WACC and terminal growth.
 
 ## Validation performed
-The GitHub Actions workflow:
-1. Runs the assumption-shape and guardrail tests.
-2. Audits workbook structure, formulas, external links and cached error cells.
-3. Recalculates independent copies of Base, Upside and Downside using LibreOffice Calc.
-4. Confirms all 1,091 formula cells have recalculated cached values and scans for spreadsheet errors.
-5. Independently reconciles room nights, occupancy/RevPAR, property revenue aggregation, EBITDA/EBIT/PBT/PAT, working capital, capex/PP&E, debt balances, cash flow, balance sheet, DSCR, WACC and the DCF valuation bridge.
-6. Checks scenario ordering, covenant flags and the centre of the WACC/terminal-growth sensitivity table.
+The CI workflow:
+1. Runs assumption-shape and guardrail tests.
+2. Builds the V2 release candidate from the preserved original workbook.
+3. Audits workbook structure, formulas, external links and cached spreadsheet errors.
+4. Recalculates Base, Upside and Downside using LibreOffice Calc.
+5. Checks that all formula cells have calculated cached results and no spreadsheet errors.
+6. Independently reconciles room-night capacity, occupancy, ADR, RevPAR, property revenue aggregation, EBITDA, EBIT, PBT, PAT, working capital, capex, PP&E, debt roll-forwards, interest expense, cash flow, balance sheet, DSCR, WACC, terminal value discounting and enterprise-to-equity bridge.
+7. Checks scenario ordering, covenant flags, sensitivity centre and the closed decision-use gate.
+8. Publishes the recalculated V2 workbook and validation reports to the audit branch and CI artifact.
 
-The scenario recalculation report is written to `outputs/model_validation.json`. The structural report is `outputs/workbook_audit.json`.
-
-## Observed scenario results
-These are calculated from the current illustrative workbook, in INR lakh:
-- Base: FY32 revenue 18,982.35; FY32 EBITDA 6,377.05; EV 39,183.57.
-- Upside: FY32 revenue 20,706.31; FY32 EBITDA 7,644.51; EV 47,969.45.
-- Downside: FY32 revenue 15,593.09; FY32 EBITDA 3,793.07; EV 21,044.89.
-
-All three scenarios pass the workbook's mathematical integrity checks and the independent reconciliation suite. The Downside scenario nevertheless breaches the 1.25x DSCR covenant in FY29-FY32. Its minimum DSCR is approximately 1.15x and peak revolver usage is approximately INR 668.84 lakh (INR 6.69 crore). This is a scenario risk, not a calculation-integrity failure.
-
-## Model limitations and review points
-- Debt interest is calculated on opening balances. Consequently, debt drawn during a forecast year does not incur interest until the following year. This is a simplifying convention and can understate first-year financing cost; an average-balance or draw-timing convention should be considered before decision use.
-- The terminal value contributes approximately 75.4% of Base enterprise value. The DCF is therefore materially sensitive to WACC and terminal growth, and the exit-multiple cross-check is not a substitute for market evidence.
-- LibreOffice recalculation provides an independent spreadsheet calculation engine, but final production sign-off should also compare key outputs in Microsoft Excel where available.
-- The model's synthetic operating, tax, debt and valuation assumptions have not been benchmarked to actual hotel contracts, lender terms, market data or audited financial statements.
-- Covenant breaches are reported as business warnings; passing model-integrity checks does not mean the scenario is financeable or covenant-compliant.
+## Remaining real-world work before decision use
+- Replace every synthetic input with approved, source-documented actual data.
+- Tie opening balances to audited financial statements / trial balance.
+- Load property-level historical monthly data and budget / forecast assumptions.
+- Validate debt balances, draw dates, interest bases, fees, amortisation and covenant definitions against executed lender agreements.
+- Confirm tax rate, tax losses, depreciation, tax depreciation and indirect-tax treatment with tax advisers.
+- Benchmark terminal growth, WACC, market multiples and exit assumptions to current market evidence.
+- Review the downside covenant breach and build a documented funding / mitigation plan.
+- Have finance leadership and an independent reviewer sign off the assumptions, model logic and outputs.
 
 ## Reproduction
-Run: `python -m pip install -r requirements.txt`
-Then: `python -m pytest -q`
-Then: `python src/audit_workbook.py`
-For the full suite, install LibreOffice Calc and run: `python src/validate_financial_model.py`.
+Requires Python 3.10+ and LibreOffice Calc.
 
-The workbook is expected at the repository root. The structural audit also accepts the historical `model/Hotel_Integrated_Model.xlsx` path.
+    python -m pip install -r requirements.txt
+    python -m pytest -q
+    python src/build_decision_ready.py
+    python src/audit_workbook.py
+    python src/validate_financial_model.py
+
+The validation report is written to `outputs/model_validation.json`; the structural audit is `outputs/workbook_audit.json`.
