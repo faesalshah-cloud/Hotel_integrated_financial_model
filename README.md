@@ -38,7 +38,7 @@ Results below are from the current illustrative workbook. Amounts are INR crore 
 
 ## Validation status
 
-<badge>PASS WITH DOWNSIDE COVENANT WARNING</badge>
+**PASS WITH DOWNSIDE COVENANT WARNING**
 
 - All 1,091 formula cells recalculate in LibreOffice for each scenario, with no missing cached formula values or spreadsheet errors.
 - All built-in workbook integrity checks pass in Base, Upside and Downside.
